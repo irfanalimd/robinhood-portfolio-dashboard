@@ -1,123 +1,92 @@
-# Robinhood Portfolio Dashboard
+# robinhood-portfolio-dashboard
 
-A private, local dashboard for your stock portfolio. Export your activity CSV from
-Robinhood, point this at it, and get the charts portfolio trackers usually show:
-value over time, return vs the S&P 500, drawdowns, allocation, gain/loss by
-holding, monthly returns, dividends and risk stats.
+Robinhood's app shows you a single line going up or down. I wanted to know a bit
+more than that: am I actually beating the S&P 500, how much of my "gain" is just
+money I deposited, which positions are dragging me down. So I made this.
 
-It runs on your own computer at `127.0.0.1`. There is no account, no upload and
-no cloud service.
+You export your account activity from Robinhood as a CSV, run one Python
+command, and a dashboard opens in your browser. It all runs on your own machine.
+Nothing gets uploaded anywhere.
 
-![Dashboard, light theme](docs/screenshot.png)
+![screenshot](docs/screenshot.png)
 
-<details>
-<summary>Dark theme</summary>
+(That's a made-up portfolio from `examples/sample-activity.csv`, not mine.)
 
-![Dashboard, dark theme](docs/screenshot-dark.png)
-</details>
+## Running it
 
-*Screenshots use the fictional portfolio in `examples/sample-activity.csv`.*
-
-## Quick start
-
-You need **Python 3.9+** and nothing else. There are no packages to install.
+All you need is Python 3.9 or newer. There's nothing to pip install.
 
 ```sh
 git clone https://github.com/irfanalimd/robinhood-portfolio-dashboard.git
 cd robinhood-portfolio-dashboard
-
-# try it with the fictional sample portfolio
 python3 server.py examples/sample-activity.csv
-
-# or with your own export
-python3 server.py ~/Downloads/your-robinhood-activity.csv
 ```
 
-Your browser opens at <http://127.0.0.1:8765>. After that you can also drag a new
-CSV onto the page, or use **Load CSV**. The last file you loaded is remembered,
-so next time a plain `python3 server.py` is enough.
+That starts it with the sample data, so you can poke around first. When you have
+your own export, run:
 
-## Getting your CSV from Robinhood
+```sh
+python3 server.py path/to/your-activity.csv
+```
 
-1. In the Robinhood app or website, go to **Account → Reports & statements → Reports**.
-2. Request an **account activity** report for the full date range, starting from
-   the day you opened the account.
-3. Robinhood emails you a link when the CSV is ready, usually within a few hours.
+It opens at http://127.0.0.1:8765. You can also drag a CSV onto the page to swap
+files. It remembers the last one, so after the first time `python3 server.py` is
+enough.
 
-Request the full history, not just recent months. Positions and cost basis are
-rebuilt from every buy and sell, so missing early trades give wrong numbers.
+## Getting the CSV out of Robinhood
 
-## What you get
+In the app or on the website, go to Account → Reports & statements → Reports and
+request an account activity report. Choose the whole history, starting from when
+you opened the account. If you only export the last few months, it can't work out
+your cost basis properly. Robinhood emails you when the file is ready, which
+usually takes a few hours.
 
-| Section | What it shows |
-| --- | --- |
-| **Summary** | Total value, today's change, all-time gain, net deposits, unrealized and realized gains, dividends |
-| **vs S&P 500** | What the same deposits would be worth if they had gone into SPY on the same days |
-| **Portfolio value** | Value over time against net deposits and the S&P 500 equivalent, from 1M to ALL |
-| **Return vs S&P 500** | Time-weighted return, so your stock picks are compared fairly with the index |
-| **Drawdown** | How far below its previous high the portfolio has been |
-| **Allocation** | Weight of each holding, plus individual stocks vs ETFs vs cash |
-| **Value by holding** | Stacked history of each position's market value |
-| **Gain / loss by holding** | Unrealized + realized + dividends, best to worst |
-| **Monthly** | Deposits, dividends and a grid of monthly returns |
-| **Holdings table** | Sortable: price, day change, shares, average cost, value, weight, P/L, 90-day trend |
-| **Risk & return** | Volatility, Sharpe, Sortino, max drawdown, beta, correlation, best/worst day |
+## What's on the page
 
-There are no individual trade lists. Light and dark themes are included, and the
-page works on a phone.
+- Total value, today's change, and how much you're up overall
+- Your value over time, next to how much you've deposited
+- What you'd have if every deposit had gone into SPY instead
+- Your returns against the S&P 500, with deposits taken out so it's a fair comparison
+- Drawdowns, meaning how far below your previous high you've been
+- Allocation by holding, and stocks vs ETFs vs cash
+- Gain or loss per holding, monthly returns, deposits and dividends
+- A holdings table you can sort by any column
+- Some risk numbers: volatility, Sharpe, beta, max drawdown, best and worst days
 
-## How the numbers are calculated
+It deliberately doesn't list every trade. There's a dark mode (the moon button),
+and it works fine on a phone.
 
-- **Cost basis** uses average cost per share.
-- **Time-weighted return** links daily returns with deposits and withdrawals taken out. It measures the investments, not when you added money.
-- **Annualized return (XIRR)** is your money-weighted personal rate of return.
-- **Stock splits** are read from market data, and every trade is converted to post-split shares. Robinhood's own `SPL` rows are ignored so a split is never counted twice.
-- **Benchmark** is SPY price return.
-- **Prices** are daily closes from Yahoo Finance, cached in `data/cache/` for 15 minutes. Use **Refresh** to fetch new ones.
+## A few notes on the math
 
-Robinhood transaction codes it understands:
+Cost basis is average cost. "Time-weighted return" is the number to compare
+against the index, because it ignores when you happened to add money. "Annualized
+return" is XIRR, your personal rate of return, which does depend on deposit
+timing. Stock splits are handled using market data, so trades before a split are
+converted to post-split shares. Robinhood's own split rows are skipped so splits
+don't get counted twice.
 
-| Code | Treated as |
-| --- | --- |
-| `Buy`, `Sell` | Trades |
-| `ACH`, `DCF`, `RTP`, `XENT`, `XENT_CC` (card cash back) | Deposits and withdrawals |
-| `CDIV`, `MDIV` | Dividends |
-| `NRAT`, `DTAX` | Dividend tax withheld |
-| `GOLD`, `GMPC` | Fees and fee credits |
-| `INT`, `SLIP` | Interest and stock-lending income |
-| `REC` | Shares received with no cost, such as stock rewards |
-| `SPL` | Ignored, because splits come from market data |
-
-## Other brokers
-
-Any CSV with columns for **date**, **symbol**, **action** (buy/sell/deposit…),
-**quantity** and **amount** (or **price**) usually works. Column names are
-matched loosely, so `Trade Date`, `Symbol`, `Shares` and `Total` are all fine.
-If the file has no deposits, each purchase is treated as new money.
+Prices are daily closes from Yahoo Finance. They're cached for 15 minutes; hit
+Refresh to fetch new ones.
 
 ## Privacy
 
-- The server only listens on `127.0.0.1`, so other devices can't reach it.
-- Your CSV is copied to `data/current.csv` on your machine. It is never uploaded anywhere, and `data/` is git-ignored.
-- The only outgoing requests are to Yahoo Finance, and they contain only ticker symbols.
-- The charting library ([Apache ECharts](https://echarts.apache.org), Apache-2.0) is bundled in `static/`, so the page loads nothing from a CDN.
+The server only listens on 127.0.0.1, so nothing else on your network can see
+it. Your CSV gets copied to `data/current.csv`, which is git-ignored. The only
+thing that ever leaves your computer is the list of ticker symbols, sent to Yahoo
+to look up prices. The chart library (Apache ECharts) is bundled in the repo, so
+the page doesn't load anything from a CDN.
 
-## Options
+## Other brokers
 
-```
-python3 server.py [csv] [--port 8765] [--no-open]
-```
+It's built around Robinhood's format, but it'll usually cope with other CSVs too,
+as long as there are columns for date, symbol, action (buy/sell), quantity and
+amount or price. If your file has no deposit rows, it treats each buy as new money
+going in.
 
-Add `?theme=dark` or `?theme=light` to the URL to force a theme. The moon button toggles it too.
+## Things it doesn't do
 
-## Limitations
+Options and crypto aren't supported. If your CSV stops before today, it assumes
+you haven't traded since then, and the page shows a note saying so. Yahoo's price
+endpoint is unofficial, so it could break someday.
 
-- US-listed stocks and ETFs only. Options and crypto are not supported (Robinhood exports crypto separately).
-- If your CSV ends before today, holdings are assumed unchanged since the last activity, and the page tells you so.
-- Prices come from Yahoo Finance's public endpoint, which is unofficial and meant for personal use.
-
-This is a personal tool, not financial advice.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+Not financial advice, obviously. MIT licensed.
